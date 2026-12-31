@@ -30,3 +30,12 @@ The initial interface provides a responsive feed, stories rail, local post compo
 3. Secure image/video uploads and 24-hour stories
 4. Realtime direct and group messaging
 5. Notifications, discovery, communities and moderation
+
+## Cloudflare deployment
+
+The project is configured for Cloudflare Pages with GitHub automatic deployments.
+- Build command: `npm run build`
+- Build output directory: `out`
+- Production branch: `main`
+
+The current release is a frontend demonstration. Authentication, persistent social data, uploads, and realtime messaging require a configured backend and are not represented as production-ready features.
