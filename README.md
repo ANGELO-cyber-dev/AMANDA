@@ -48,4 +48,4 @@ The project is configured for Cloudflare Pages with GitHub automatic deployments
 - Build output directory: `out`
 - Production branch: `main`
 
-The current release is a frontend demonstration. Authentication, persistent social data, uploads, and realtime messaging require a configured backend and are not represented as production-ready features.
+AMANDA has working Cloudflare Pages Function APIs for account sessions, persistent posts and live comments, and a WebRTC live-video experience in active development. Live video requires Cloudflare Stream to be enabled and `STREAM_API_TOKEN` configured. The project still needs full moderation, privacy, notifications, audience metrics, replay recording, security and scale testing before public production launch.
