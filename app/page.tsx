@@ -16,10 +16,12 @@ const stories = [
   { name: "Michael", avatar: "M", color: "green", fresh: false },
 ];
 
+type FeedPost = { id: string | number; name: string; handle: string; time: string; avatar: string; color: string; text: string; image: string; likes: number; comments: number };
+
 export default function HomePage() {
-  const [posts, setPosts] = useState(initialPosts);
+  const [posts, setPosts] = useState<FeedPost[]>(initialPosts);
   const [draft, setDraft] = useState("");
-  const [liked, setLiked] = useState<number[]>([]);
+  const [liked, setLiked] = useState<(string | number)[]>([]);
   const [active, setActive] = useState("Home");
   const [showComposer, setShowComposer] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
