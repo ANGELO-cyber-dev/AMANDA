@@ -5,10 +5,11 @@ const ITERATIONS = 310000;
 const SESSION_DAYS = 30;
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...Object.fromEntries(new Headers(headers)) },
-  });
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("Content-Type", "application/json; charset=utf-8");
+  responseHeaders.set("Cache-Control", "no-store, max-age=0");
+  responseHeaders.set("X-Content-Type-Options", "nosniff");
+  return new Response(JSON.stringify(data), { status, headers: responseHeaders });
 }
 
 function toBase64Url(bytes: Uint8Array) {
@@ -24,36 +25,51 @@ async function sha256(value: string) {
 
 async function derivePassword(password: string, salt: string) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: ITERATIONS }, key, 256);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: ITERATIONS },
+    key,
+    256
+  );
   return toBase64Url(new Uint8Array(bits));
 }
 
 export async function hashPassword(password: string) {
-  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-  const salt = toBase64Url(saltBytes);
+  const salt = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
   return { salt, hash: await derivePassword(password, salt) };
 }
 
 export async function verifyPassword(password: string, salt: string, expected: string) {
+  if (!salt || !expected) return false;
   const actual = await derivePassword(password, salt);
-  return actual === expected;
+  if (actual.length !== expected.length) return false;
+  let difference = 0;
+  for (let i = 0; i < actual.length; i++) difference |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+  return difference === 0;
 }
 
 export async function createSession(userId: string) {
-  const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = toBase64Url(tokenBytes);
+  const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = await sha256(token);
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   return { token, tokenHash, expires };
+}
+
+export async function hashSessionToken(token: string) {
+  return sha256(token);
 }
 
 export function sessionCookie(token: string, maxAge = SESSION_DAYS * 86400) {
   return `amanda_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
-export async function currentUser(request: Request, env: Env) {
+export function readSessionToken(request: Request) {
   const cookie = request.headers.get("Cookie") || "";
-  const token = cookie.split(";").map(part => part.trim()).find(part => part.startsWith("amanda_session="))?.slice("amanda_session=".length);
+  const entry = cookie.split(";").map(part => part.trim()).find(part => part.startsWith("amanda_session="));
+  return entry ? entry.slice("amanda_session=".length) : "";
+}
+
+export async function currentUser(request: Request, env: Env) {
+  const token = readSessionToken(request);
   if (!token) return null;
   const tokenHash = await sha256(token);
   return await env.DB.prepare(
@@ -62,6 +78,5 @@ export async function currentUser(request: Request, env: Env) {
 }
 
 export async function requireUser(request: Request, env: Env) {
-  const user = await currentUser(request, env);
-  return user || null;
+  return (await currentUser(request, env)) || null;
 }
