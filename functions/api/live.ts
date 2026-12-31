@@ -21,7 +21,7 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId(env)}/stream/live_inputs`, {
       method: "POST",
       headers: { Authorization: `Bearer ${env.STREAM_API_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ meta: { name:title, app:"AMANDA", ownerId:user.id }, recording: { mode:"off" } }),
+      body: JSON.stringify({ meta: { name:title, app:"AMANDA", ownerId:user.id } }),
     });
     const data: any = await response.json();
     if (!response.ok || !data.success) throw new Error(data.errors?.[0]?.message || "Cloudflare could not create a live input.");
