@@ -1,4 +1,4 @@
-import { currentUser, json, type Env } from "../_shared/auth";
+import { currentUser, json, type Env } from "../../_shared/auth";
 
 export async function onRequestPost({ request, env }: { request: Request; env: Env }) {
   const user = await currentUser(request, env);
