@@ -20,7 +20,8 @@ export default function LiveExperience({ user, onRequireAuth }: { user:any; onRe
   const [title,setTitle]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [broadcasting,setBroadcasting]=useState(false);\n  const [broadcastId,setBroadcastId]=useState<string|null>(null);
+  const [broadcasting,setBroadcasting]=useState(false);
+  const [broadcastId,setBroadcastId]=useState<string|null>(null);
   const [comments,setComments]=useState<Comment[]>([]);
   const [comment,setComment]=useState("");
   const [watching,setWatching]=useState<LiveStream|null>(null);
@@ -69,6 +70,9 @@ export default function LiveExperience({ user, onRequireAuth }: { user:any; onRe
       await pc.setRemoteDescription({type:"answer",sdp:answer});
       const location=publish.headers.get("Location");
       whipSession.current=location?new URL(location,data.whipUrl).toString():null;
+      setBroadcastId(data.stream.id);
+      const statusResponse=await fetch(`/api/live/${data.stream.id}/status`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"live"})});
+      if(!statusResponse.ok) throw new Error("Your camera connected, but AMANDA could not publish your live status.");
       setBroadcasting(true);
       await refresh();
     } catch(e) {
@@ -80,7 +84,8 @@ export default function LiveExperience({ user, onRequireAuth }: { user:any; onRe
   }
 
   async function stopBroadcast() {
-    try { if(whipSession.current) await fetch(whipSession.current,{method:"DELETE"}); } catch {}\n    if(broadcastId) await fetch(`/api/live/${broadcastId}/status`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"ended"})}).catch(()=>{});
+    try { if(whipSession.current) await fetch(whipSession.current,{method:"DELETE"}); } catch {}
+    if(broadcastId) await fetch(`/api/live/${broadcastId}/status`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"ended"})}).catch(()=>{});
     publishPc.current?.close();publishPc.current=null;
     localMedia.current?.getTracks().forEach(t=>t.stop());localMedia.current=null;
     if(previewRef.current) previewRef.current.srcObject=null;
