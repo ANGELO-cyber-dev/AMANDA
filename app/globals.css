@@ -61,3 +61,6 @@
 .live-stream-card iframe,.uploaded-video iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#15131b}
 .uploaded-video{display:grid;gap:8px;margin-top:14px}
 @media(max-width:760px){.live-grid{grid-template-columns:1fr}.live-hero{padding:19px}.live-hero h2{font-size:21px}.live-stream-card{grid-template-columns:1fr}.live-stream-card iframe{max-width:100%}}
+
+.composer-upload{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#5d9c79;font:600 10px 'DM Sans';cursor:pointer;position:relative}
+.composer-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
