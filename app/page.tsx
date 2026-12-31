@@ -26,6 +26,12 @@ export default function HomePage() {
   const [search, setSearch] = useState("");
   const [followed, setFollowed] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [user, setUser] = useState<{id:string; username:string; display_name:string; email:string} | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authForm, setAuthForm] = useState({ identity:"", email:"", username:"", displayName:"", password:"" });
 
   useEffect(() => {
     try {
@@ -44,15 +50,78 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    fetch("/api/auth/me").then(r => r.json()).then(data => setUser(data.user || null)).catch(() => {});
+    fetch("/api/posts").then(r => r.json()).then(data => {
+      if (Array.isArray(data.posts) && data.posts.length) {
+        setPosts(data.posts.map((p:any) => ({
+          id:p.id, name:p.display_name, handle:"@"+p.username,
+          time:new Date(p.created_at).toLocaleString(), avatar:(p.display_name || "A").slice(0,1).toUpperCase(),
+          color:"violet", text:p.content, image:p.media_url || "", likes:Number(p.likes || 0),
+          comments:Number(p.comments || 0)
+        })));
+      }
+    }).catch(() => {});
+  }, []);
+
+  async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError("");
+    setAuthBusy(true);
+    try {
+      const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const payload = authMode === "register"
+        ? { email:authForm.email, username:authForm.username, displayName:authForm.displayName, password:authForm.password }
+        : { identity:authForm.identity, password:authForm.password };
+      const response = await fetch(endpoint, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to sign in right now.");
+      setUser(data.user);
+      setAuthOpen(false);
+      setAuthForm({ identity:"", email:"", username:"", displayName:"", password:"" });
+      const feed = await fetch("/api/posts").then(r=>r.json());
+      if (Array.isArray(feed.posts) && feed.posts.length) {
+        setPosts(feed.posts.map((p:any) => ({
+          id:p.id, name:p.display_name, handle:"@"+p.username,
+          time:new Date(p.created_at).toLocaleString(), avatar:(p.display_name || "A").slice(0,1).toUpperCase(),
+          color:"violet", text:p.content, image:p.media_url || "", likes:Number(p.likes || 0),
+          comments:Number(p.comments || 0)
+        })));
+      }
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Something went wrong.");
+    } finally { setAuthBusy(false); }
+  }
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method:"POST" }).catch(()=>{});
+    setUser(null);
+    setAuthOpen(false);
+  }
+
+  useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem("amanda:posts", JSON.stringify(posts));
     localStorage.setItem("amanda:likes", JSON.stringify(liked));
     localStorage.setItem("amanda:follows", JSON.stringify(followed));
   }, [posts, liked, followed, hydrated]);
 
-  function publish() {
+  async function publish() {
     if (!draft.trim()) return;
-    setPosts([{ id: Date.now(), name: "You", handle: "@you", time: "Just now", avatar: "Y", color: "violet", text: draft.trim(), image: "", likes: 0, comments: 0 }, ...posts]);
+    if (user) {
+      try {
+        const response = await fetch("/api/posts", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({content:draft.trim()}) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Your post could not be published.");
+        const p = data.post;
+        setPosts(old => [{ id:p.id, name:p.display_name, handle:"@"+p.username, time:"Just now", avatar:(p.display_name || "Y").slice(0,1).toUpperCase(), color:"violet", text:p.content, image:"", likes:0, comments:0 }, ...old]);
+      } catch (error) {
+        setAuthError(error instanceof Error ? error.message : "Your post could not be published.");
+        setAuthOpen(true);
+        return;
+      }
+    } else {
+      setPosts([{ id: Date.now(), name: "You", handle: "@you", time: "Just now · only on this device", avatar: "Y", color: "violet", text: draft.trim(), image: "", likes: 0, comments: 0 }, ...posts]);
+    }
     setDraft(""); setShowComposer(false);
   }
 
@@ -65,7 +134,7 @@ export default function HomePage() {
     </aside>
 
     <section className="main-column">
-      <header className="topbar"><button className="mobile-brand"><span className="brand-mark">a.</span> amanda</button><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Amanda"/></div><div className="top-actions"><button aria-label="Notifications" className="icon-button"><Bell size={19}/><i/></button><button aria-label="Messages" className="icon-button" onClick={()=>setShowMessages(true)}><MessageCircle size={19}/></button><div className="avatar violet small">Y</div></div></header>
+      <header className="topbar"><button className="mobile-brand"><span className="brand-mark">a.</span> amanda</button><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Amanda"/></div><div className="top-actions"><button className="auth-button" onClick={()=>setAuthOpen(true)}>{user ? "@"+user.username : "Sign in"}</button><button aria-label="Notifications" className="icon-button"><Bell size={19}/><i/></button><button aria-label="Messages" className="icon-button" onClick={()=>setShowMessages(true)}><MessageCircle size={19}/></button><div className="avatar violet small">Y</div></div></header>
       <div className="feed-wrap">
         <div className="welcome"><div><p className="eyebrow">YOUR WORLD, YOUR PEOPLE</p><h1>Good to see you<span>.</span></h1><p className="subheading">Catch up with the moments that matter.</p></div><button className="create-button" onClick={()=>setShowComposer(true)}><Plus size={17}/> Create post</button></div>
         <section className="stories-section"><div className="section-heading"><h2>Stories</h2><button onClick={()=>setShowComposer(true)}>Share a moment <span>↗</span></button></div><div className="stories">{stories.map((s,i)=><button className="story" key={s.name} onClick={()=>i===0&&setShowComposer(true)}><span className={"story-ring "+(s.fresh?"fresh":"")}><span className={"avatar "+s.color}>{s.avatar}</span></span><small>{s.name}</small></button>)}</div></section>
@@ -77,6 +146,7 @@ export default function HomePage() {
 
     <aside className="rightbar"><div className="right-title"><h3>People to know</h3><button>See all</button></div>{[{name:"Zara Williams",handle:"@zaraw",avatar:"Z",color:"violet"},{name:"Tobi Adeyemi",handle:"@tobi.a",avatar:"T",color:"green"},{name:"Lena Fischer",handle:"@lenaf",avatar:"L",color:"rose"}].map(p=><div className="suggestion" key={p.name}><div className={"avatar "+p.color}>{p.avatar}</div><div className="suggestion-info"><b>{p.name}</b><small>{p.handle}</small></div><button className="follow" onClick={() => setFollowed(old => old.includes(p.name) ? old.filter(name => name !== p.name) : [...old, p.name])}>{followed.includes(p.name) ? "Following" : "Follow"}</button></div>)}<div className="discover-card"><div className="discover-icon"><Users size={20}/></div><h3>Find your people.</h3><p>Discover communities built around the things you love.</p><button onClick={()=>setActive("Communities")}>Explore communities ↗</button></div><footer>About · Guidelines · Privacy · Terms<br/>© 2026 Amanda Social</footer></aside>
 
+    {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="composer-modal auth-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{user ? "Your account" : authMode==="login" ? "Welcome back" : "Join Amanda"}</h2><button onClick={()=>setAuthOpen(false)}><X size={20}/></button></div>{user ? <><p className="auth-welcome">Signed in as <b>@{user.username}</b></p><button className="publish-button" onClick={signOut}>Sign out</button></> : <form onSubmit={submitAuth} className="auth-form">{authMode==="register" ? <><label>Display name<input required minLength={2} maxLength={60} value={authForm.displayName} onChange={e=>setAuthForm({...authForm,displayName:e.target.value})} placeholder="Your name"/></label><label>Username<input required minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]+" value={authForm.username} onChange={e=>setAuthForm({...authForm,username:e.target.value})} placeholder="Choose a username"/></label><label>Email<input required type="email" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})} placeholder="you@example.com"/></label></> : <label>Email or username<input required value={authForm.identity} onChange={e=>setAuthForm({...authForm,identity:e.target.value})} placeholder="Email or username"/></label>}<label>Password<input required type="password" minLength={10} maxLength={128} value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})} placeholder="At least 10 characters"/></label>{authError&&<p className="auth-error">{authError}</p>}<button className="publish-button" disabled={authBusy}>{authBusy ? "Please wait…" : authMode==="login" ? "Sign in" : "Create account"}</button><p className="auth-switch">{authMode==="login" ? "New to Amanda?" : "Already have an account?"} <button type="button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}> {authMode==="login" ? "Create an account" : "Sign in"}</button></p><p className="auth-footnote">Use a unique password. Email verification will be added before public launch.</p></form>}</div></div>}
     {showComposer&&<div className="modal-backdrop" onClick={()=>setShowComposer(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a post</h2><button onClick={()=>setShowComposer(false)}><X size={20}/></button></div><div className="composer-user"><div className="avatar violet">Y</div><b>Your profile</b></div><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Share something with your people..."/><div className="composer-tools"><span>Add to your post</span><button><ImagePlus size={19}/> Photo</button><button><Video size={19}/> Video</button><button><Smile size={19}/> Feeling</button></div><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Publish post</button></div></div>}
     {showMessages&&<div className="drawer-backdrop" onClick={()=>setShowMessages(false)}><section className="message-drawer" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Messages</h2><button onClick={()=>setShowMessages(false)}><X size={20}/></button></div><p className="drawer-sub">Your conversations will live here.</p>{["Amara Okafor","Daniel James","Zara Williams"].map((n,i)=><button className="conversation" key={n}><div className={"avatar "+["rose","blue","violet"][i]}>{n[0]}</div><div><b>{n}</b><small>{["Hey! How have you been?","That sounds great 🙌","Sent you a story"][i]}</small></div><span className="online-dot"/></button>)}<div className="message-hint">Messaging becomes live when your account and database are connected.</div></section></div>}
     <nav className="mobile-nav">{[{label:"Home",icon:Home},{label:"Explore",icon:Compass},{label:"Create",icon:Plus},{label:"Messages",icon:MessageCircle},{label:"Profile",icon:Users}].map(item=><button key={item.label} onClick={()=>item.label==="Create"?setShowComposer(true):item.label==="Messages"?setShowMessages(true):setActive(item.label)}><item.icon size={20}/><small>{item.label}</small></button>)}</nav>
