@@ -46,6 +46,14 @@ export default function HomePage() {
   const [commentPost, setCommentPost] = useState<any>(null);
   const [postComments, setPostComments] = useState<any[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
+  const [liveStreams, setLiveStreams] = useState<any[]>([]);
+  const [liveTitle, setLiveTitle] = useState("");
+  const [liveConfig, setLiveConfig] = useState<any>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState("");
+  const [videoTitle, setVideoTitle] = useState("");
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoResult, setVideoResult] = useState<any>(null);
 
   useEffect(() => {
     try {
@@ -66,6 +74,7 @@ export default function HomePage() {
   useEffect(() => {
     fetch("/api/auth/me").then(r => r.json()).then(data => setUser(data.user || null)).catch(() => {});
     fetch("/api/stories").then(r=>r.json()).then(data=>setStoriesFeed(Array.isArray(data.stories)?data.stories:[])).catch(()=>{});
+    fetch("/api/live").then(r=>r.json()).then(data=>setLiveStreams(Array.isArray(data.streams)?data.streams:[])).catch(()=>{});
     fetch("/api/posts").then(r => r.json()).then(data => {
       if (Array.isArray(data.posts) && data.posts.length) {
         setPosts(data.posts.map((p:any) => ({
@@ -105,6 +114,40 @@ export default function HomePage() {
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Something went wrong.");
     } finally { setAuthBusy(false); }
+  }
+
+  async function startLiveBroadcast(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setLiveError(""); setLiveConfig(null);
+    if (!user) { setAuthOpen(true); return; }
+    setLiveBusy(true);
+    try {
+      const response=await fetch("/api/live",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:liveTitle})});
+      const data=await response.json();
+      if (!response.ok) throw new Error(data.error||"Could not start your broadcast.");
+      setLiveConfig(data); setLiveStreams(old=>[data.stream,...old]); setLiveTitle("");
+    } catch(error) { setLiveError(error instanceof Error?error.message:"Could not start your broadcast."); }
+    finally { setLiveBusy(false); }
+  }
+
+  async function uploadVideo(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const fileInput=form.elements.namedItem("videoFile") as HTMLInputElement;
+    const file=fileInput.files?.[0];
+    if (!file) { setLiveError("Choose a video file first."); return; }
+    if (!user) { setAuthOpen(true); return; }
+    if (file.size > 200*1024*1024) { setLiveError("For this first upload flow, choose a video under 200 MB."); return; }
+    setVideoBusy(true); setLiveError(""); setVideoResult(null);
+    try {
+      const ticketResponse=await fetch("/api/videos/upload",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:videoTitle||file.name})});
+      const ticket=await ticketResponse.json();
+      if (!ticketResponse.ok) throw new Error(ticket.error||"Could not prepare video upload.");
+      const data=new FormData(); data.append("file",file);
+      const uploaded=await fetch(ticket.uploadURL,{method:"POST",body:data});
+      if (!uploaded.ok) throw new Error("The video upload failed. Please try again.");
+      setVideoResult(ticket.video); setVideoTitle(""); form.reset();
+    } catch(error) { setLiveError(error instanceof Error?error.message:"Video upload failed."); }
+    finally { setVideoBusy(false); }
   }
 
   async function togglePostLike(post:any) {
@@ -222,7 +265,7 @@ export default function HomePage() {
     <aside className="sidebar">
       <a className="brand" href="#"><span className="brand-mark">a.</span><span>amanda</span></a>
       <div className="profile-mini"><div className="avatar violet">Y</div><div><b>Your space</b><small>@yourprofile</small></div><MoreHorizontal size={18}/></div>
-      <nav>{[{label:"Home",icon:Home},{label:"Explore",icon:Compass},{label:"Messages",icon:MessageCircle},{label:"Communities",icon:Users},{label:"Saved",icon:Bookmark}].map(item=><button key={item.label} className={active===item.label?"nav-item selected":"nav-item"} onClick={()=>{setActive(item.label);if(item.label==="Messages")setShowMessages(true)}}><item.icon size={19}/>{item.label}{item.label==="Messages"&&<i>3</i>}</button>)}</nav>
+      <nav>{[{label:"Home",icon:Home},{label:"Explore",icon:Compass},{label:"Live",icon:Video},{label:"Messages",icon:MessageCircle},{label:"Communities",icon:Users},{label:"Saved",icon:Bookmark}].map(item=><button key={item.label} className={active===item.label?"nav-item selected":"nav-item"} onClick={()=>{setActive(item.label);if(item.label==="Messages")setShowMessages(true)}}><item.icon size={19}/>{item.label}{item.label==="Messages"&&<i>3</i>}</button>)}</nav>
       <div className="sidebar-bottom"><button className="nav-item"><Settings size={19}/>Settings</button><div className="sidebar-note">A little more connection.<br/><b>A lot more you.</b></div></div>
     </aside>
 
@@ -230,10 +273,19 @@ export default function HomePage() {
       <header className="topbar"><button className="mobile-brand"><span className="brand-mark">a.</span> amanda</button><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Amanda"/></div><div className="top-actions"><button className="auth-button" onClick={()=>setAuthOpen(true)}>{user ? "@"+user.username : "Sign in"}</button><button aria-label="Notifications" className="icon-button"><Bell size={19}/><i/></button><button aria-label="Messages" className="icon-button" onClick={()=>{setShowMessages(true);setActiveConversation(null);setMessageError("");loadThreads();}}><MessageCircle size={19}/></button><div className="avatar violet small">Y</div></div></header>
       <div className="feed-wrap">
         <div className="welcome"><div><p className="eyebrow">YOUR WORLD, YOUR PEOPLE</p><h1>Good to see you<span>.</span></h1><p className="subheading">Catch up with the moments that matter.</p></div><button className="create-button" onClick={()=>setShowComposer(true)}><Plus size={17}/> Create post</button></div>
-        <section className="stories-section"><div className="section-heading"><h2>Stories</h2><button onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}>Share a moment <span>↗</span></button></div><div className="stories"><button className="story" onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}><span className="story-ring fresh"><span className="avatar self">＋</span></span><small>Your story</small></button>{storiesFeed.map((s:any)=><button className="story" key={s.id} title={s.content} onClick={()=>window.alert(s.display_name+": "+s.content)}><span className="story-ring fresh"><span className="avatar violet">{(s.display_name||s.username||"A").slice(0,1).toUpperCase()}</span></span><small>{s.display_name||s.username}</small></button>)}</div></section>
+        {active==="Live" ? <section className="live-studio">
+          <div className="live-hero"><div><p className="eyebrow">AMANDA LIVE</p><h2>Go live. Bring everyone together.</h2><p>Broadcast to your community and keep a replay when your stream ends.</p></div><span className="live-pill">LIVE VIDEO</span></div>
+          <div className="live-grid">
+            <div className="live-panel"><h3>Start a live broadcast</h3><p>Use a supported encoder such as OBS to send an RTMPS feed to Amanda. Your stream key is private—never share it with viewers.</p><form onSubmit={startLiveBroadcast}><label>Broadcast title<input required maxLength={120} value={liveTitle} onChange={e=>setLiveTitle(e.target.value)} placeholder="What are you going live about?"/></label><button className="publish-button" disabled={liveBusy}>{liveBusy?"Preparing broadcast…":"Create live broadcast"}</button></form>{liveConfig&&<div className="stream-credentials"><b>Your broadcast is ready</b><label>Server / RTMPS URL<code>{liveConfig.broadcaster.ingestUrl}</code><button type="button" onClick={()=>navigator.clipboard?.writeText(liveConfig.broadcaster.ingestUrl)}>Copy URL</button></label><label>Private stream key<code>{liveConfig.broadcaster.streamKey}</code><button type="button" onClick={()=>navigator.clipboard?.writeText(liveConfig.broadcaster.streamKey)}>Copy key</button></label><p>Paste both values into OBS → Settings → Stream, then start streaming. Do not publish your key.</p></div>}</div>
+            <div className="live-panel"><h3>Upload a video</h3><p>Upload a recorded video to your Amanda profile. Cloudflare Stream handles encoding and playback.</p><form onSubmit={uploadVideo}><label>Video title<input value={videoTitle} onChange={e=>setVideoTitle(e.target.value)} maxLength={120} placeholder="Give your video a title"/></label><label className="file-picker">Choose video file<input required type="file" name="videoFile" accept="video/*"/></label><button className="publish-button" disabled={videoBusy}>{videoBusy?"Uploading video…":"Upload video"}</button><small>Initial browser upload limit: 200 MB. Larger resumable uploads will be added next.</small></form>{videoResult&&<div className="uploaded-video"><b>Upload complete</b><iframe src={videoResult.playbackUrl} title={videoResult.title} allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen/></div>}</div>
+          </div>
+          {liveError&&<p className="auth-error live-error">{liveError}</p>}
+          <div className="live-panel live-list"><h3>Live broadcasts</h3>{liveStreams.length===0?<p>No broadcasts have been created yet. Start the first one above.</p>:liveStreams.map((stream:any)=><div className="live-stream-card" key={stream.id}><div><b>{stream.title}</b><small>@{stream.username||user?.username||"Amanda creator"} · {stream.status==="created"?"Waiting for broadcaster":"Broadcast"}</small></div><iframe src={stream.playbackUrl||`https://videodelivery.net/${stream.stream_uid||stream.uid}/iframe`} title={stream.title} allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen/></div>)}</div>
+        </section> : <><section className="stories-section"><div className="section-heading"><h2>Stories</h2><button onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}>Share a moment <span>↗</span></button></div><div className="stories"><button className="story" onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}><span className="story-ring fresh"><span className="avatar self">＋</span></span><small>Your story</small></button>{storiesFeed.map((s:any)=><button className="story" key={s.id} title={s.content} onClick={()=>window.alert(s.display_name+": "+s.content)}><span className="story-ring fresh"><span className="avatar violet">{(s.display_name||s.username||"A").slice(0,1).toUpperCase()}</span></span><small>{s.display_name||s.username}</small></button>)}</div></section>
         <div className="feed-heading"><h2>Your feed</h2><button className="sort-button">For you⌄</button></div>
         <section className="quick-compose"><div className="avatar violet">Y</div><button onClick={()=>setShowComposer(true)}>What's on your mind?</button><button className="quick-media" onClick={()=>setShowComposer(true)}><ImagePlus size={19}/></button><button className="quick-media" onClick={()=>setShowComposer(true)}><Video size={19}/></button></section>
         <div className="posts">{posts.filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())||p.text.toLowerCase().includes(search.toLowerCase())).map(post=><article className="post-card" key={post.id}><div className="post-head"><div className={"avatar "+post.color}>{post.avatar}</div><div className="post-author"><b>{post.name}</b><small>{post.handle} · {post.time}</small></div><button className="more"><MoreHorizontal size={20}/></button></div><p className="post-text">{post.text}</p>{post.image&&<img className="post-image" src={post.image} alt="Shared moment"/>}<div className="post-stats"><span>♥ {post.likes+(liked.includes(post.id)?1:0)} likes</span><span>{post.comments} comments</span></div><div className="post-actions"><button className={liked.includes(post.id)?"liked":""} onClick={()=>togglePostLike(post)}><Heart size={19}/><span>Like</span></button><button onClick={()=>openComments(post)}><MessageCircle size={19}/><span>Comment</span></button><button><Send size={18}/><span>Share</span></button></div></article>)}</div>
+        </>}
       </div>
     </section>
 
