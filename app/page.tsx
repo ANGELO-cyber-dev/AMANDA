@@ -32,6 +32,15 @@ export default function HomePage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authForm, setAuthForm] = useState({ identity:"", email:"", username:"", displayName:"", password:"" });
+  const [storiesFeed, setStoriesFeed] = useState<any[]>([]);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [storyDraft, setStoryDraft] = useState("");
+  const [messageThreads, setMessageThreads] = useState<any[]>([]);
+  const [activeConversation, setActiveConversation] = useState<any>(null);
+  const [threadMessages, setThreadMessages] = useState<any[]>([]);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [messageError, setMessageError] = useState("");
 
   useEffect(() => {
     try {
@@ -51,6 +60,7 @@ export default function HomePage() {
 
   useEffect(() => {
     fetch("/api/auth/me").then(r => r.json()).then(data => setUser(data.user || null)).catch(() => {});
+    fetch("/api/stories").then(r=>r.json()).then(data=>setStoriesFeed(Array.isArray(data.stories)?data.stories:[])).catch(()=>{});
     fetch("/api/posts").then(r => r.json()).then(data => {
       if (Array.isArray(data.posts) && data.posts.length) {
         setPosts(data.posts.map((p:any) => ({
@@ -90,6 +100,51 @@ export default function HomePage() {
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Something went wrong.");
     } finally { setAuthBusy(false); }
+  }
+
+  async function publishStory() {
+    if (!storyDraft.trim()) return;
+    const response = await fetch("/api/stories", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:storyDraft.trim()})});
+    const data = await response.json();
+    if (!response.ok) { setAuthError(data.error || "Could not share story."); setAuthOpen(true); return; }
+    setStoriesFeed(old=>[data.story,...old]);
+    setStoryDraft(""); setStoryOpen(false);
+  }
+
+  async function loadThreads() {
+    const response = await fetch("/api/messages");
+    const data = await response.json();
+    if (response.ok) setMessageThreads(data.conversations || []);
+    else setMessageError(data.error || "Sign in to use messages.");
+  }
+
+  async function openThread(thread:any) {
+    setActiveConversation(thread);
+    const response = await fetch("/api/messages/"+thread.id);
+    const data = await response.json();
+    if (response.ok) setThreadMessages(data.messages || []);
+    else setMessageError(data.error || "Unable to load this conversation.");
+  }
+
+  async function sendDirectMessage(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessageError("");
+    if (!messageDraft.trim()) return;
+    const url = activeConversation ? "/api/messages/"+activeConversation.id : "/api/messages";
+    const payload = activeConversation ? {content:messageDraft.trim()} : {recipient:recipientName.trim(),content:messageDraft.trim()};
+    const response = await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const data = await response.json();
+    if (!response.ok) { setMessageError(data.error || "Message could not be sent."); return; }
+    setMessageDraft("");
+    if (!activeConversation) {
+      await loadThreads();
+      const thread = {id:data.conversation_id,other_username:recipientName.replace(/^@/,""),other_display_name:recipientName};
+      await openThread(thread);
+      setRecipientName("");
+    } else {
+      setThreadMessages(old=>[...old,{...data.message,username:user?.username,display_name:user?.display_name}]);
+      await loadThreads();
+    }
   }
 
   async function signOut() {
@@ -134,10 +189,10 @@ export default function HomePage() {
     </aside>
 
     <section className="main-column">
-      <header className="topbar"><button className="mobile-brand"><span className="brand-mark">a.</span> amanda</button><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Amanda"/></div><div className="top-actions"><button className="auth-button" onClick={()=>setAuthOpen(true)}>{user ? "@"+user.username : "Sign in"}</button><button aria-label="Notifications" className="icon-button"><Bell size={19}/><i/></button><button aria-label="Messages" className="icon-button" onClick={()=>setShowMessages(true)}><MessageCircle size={19}/></button><div className="avatar violet small">Y</div></div></header>
+      <header className="topbar"><button className="mobile-brand"><span className="brand-mark">a.</span> amanda</button><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Amanda"/></div><div className="top-actions"><button className="auth-button" onClick={()=>setAuthOpen(true)}>{user ? "@"+user.username : "Sign in"}</button><button aria-label="Notifications" className="icon-button"><Bell size={19}/><i/></button><button aria-label="Messages" className="icon-button" onClick={()=>{setShowMessages(true);setActiveConversation(null);setMessageError("");loadThreads();}}><MessageCircle size={19}/></button><div className="avatar violet small">Y</div></div></header>
       <div className="feed-wrap">
         <div className="welcome"><div><p className="eyebrow">YOUR WORLD, YOUR PEOPLE</p><h1>Good to see you<span>.</span></h1><p className="subheading">Catch up with the moments that matter.</p></div><button className="create-button" onClick={()=>setShowComposer(true)}><Plus size={17}/> Create post</button></div>
-        <section className="stories-section"><div className="section-heading"><h2>Stories</h2><button onClick={()=>setShowComposer(true)}>Share a moment <span>↗</span></button></div><div className="stories">{stories.map((s,i)=><button className="story" key={s.name} onClick={()=>i===0&&setShowComposer(true)}><span className={"story-ring "+(s.fresh?"fresh":"")}><span className={"avatar "+s.color}>{s.avatar}</span></span><small>{s.name}</small></button>)}</div></section>
+        <section className="stories-section"><div className="section-heading"><h2>Stories</h2><button onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}>Share a moment <span>↗</span></button></div><div className="stories"><button className="story" onClick={()=>user?setStoryOpen(true):setAuthOpen(true)}><span className="story-ring fresh"><span className="avatar self">＋</span></span><small>Your story</small></button>{storiesFeed.map((s:any)=><button className="story" key={s.id} title={s.content} onClick={()=>window.alert(s.display_name+": "+s.content)}><span className="story-ring fresh"><span className="avatar violet">{(s.display_name||s.username||"A").slice(0,1).toUpperCase()}</span></span><small>{s.display_name||s.username}</small></button>)}</div></section>
         <div className="feed-heading"><h2>Your feed</h2><button className="sort-button">For you⌄</button></div>
         <section className="quick-compose"><div className="avatar violet">Y</div><button onClick={()=>setShowComposer(true)}>What's on your mind?</button><button className="quick-media" onClick={()=>setShowComposer(true)}><ImagePlus size={19}/></button><button className="quick-media" onClick={()=>setShowComposer(true)}><Video size={19}/></button></section>
         <div className="posts">{posts.filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())||p.text.toLowerCase().includes(search.toLowerCase())).map(post=><article className="post-card" key={post.id}><div className="post-head"><div className={"avatar "+post.color}>{post.avatar}</div><div className="post-author"><b>{post.name}</b><small>{post.handle} · {post.time}</small></div><button className="more"><MoreHorizontal size={20}/></button></div><p className="post-text">{post.text}</p>{post.image&&<img className="post-image" src={post.image} alt="Shared moment"/>}<div className="post-stats"><span>♥ {post.likes+(liked.includes(post.id)?1:0)} likes</span><span>{post.comments} comments</span></div><div className="post-actions"><button className={liked.includes(post.id)?"liked":""} onClick={()=>setLiked(old=>old.includes(post.id)?old.filter(id=>id!==post.id):[...old,post.id])}><Heart size={19}/><span>Like</span></button><button><MessageCircle size={19}/><span>Comment</span></button><button><Send size={18}/><span>Share</span></button></div></article>)}</div>
@@ -146,9 +201,10 @@ export default function HomePage() {
 
     <aside className="rightbar"><div className="right-title"><h3>People to know</h3><button>See all</button></div>{[{name:"Zara Williams",handle:"@zaraw",avatar:"Z",color:"violet"},{name:"Tobi Adeyemi",handle:"@tobi.a",avatar:"T",color:"green"},{name:"Lena Fischer",handle:"@lenaf",avatar:"L",color:"rose"}].map(p=><div className="suggestion" key={p.name}><div className={"avatar "+p.color}>{p.avatar}</div><div className="suggestion-info"><b>{p.name}</b><small>{p.handle}</small></div><button className="follow" onClick={() => setFollowed(old => old.includes(p.name) ? old.filter(name => name !== p.name) : [...old, p.name])}>{followed.includes(p.name) ? "Following" : "Follow"}</button></div>)}<div className="discover-card"><div className="discover-icon"><Users size={20}/></div><h3>Find your people.</h3><p>Discover communities built around the things you love.</p><button onClick={()=>setActive("Communities")}>Explore communities ↗</button></div><footer>About · Guidelines · Privacy · Terms<br/>© 2026 Amanda Social</footer></aside>
 
+    {storyOpen&&<div className="modal-backdrop" onClick={()=>setStoryOpen(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Share a story</h2><button onClick={()=>setStoryOpen(false)}><X size={20}/></button></div><textarea value={storyDraft} onChange={e=>setStoryDraft(e.target.value)} maxLength={500} placeholder="Share a moment with your people…"/><p className="auth-footnote">Text stories expire automatically after 24 hours.</p><button className="publish-button" disabled={!storyDraft.trim()} onClick={publishStory}>Share story</button></div></div>}
     {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="composer-modal auth-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{user ? "Your account" : authMode==="login" ? "Welcome back" : "Join Amanda"}</h2><button onClick={()=>setAuthOpen(false)}><X size={20}/></button></div>{user ? <><p className="auth-welcome">Signed in as <b>@{user.username}</b></p><button className="publish-button" onClick={signOut}>Sign out</button></> : <form onSubmit={submitAuth} className="auth-form">{authMode==="register" ? <><label>Display name<input required minLength={2} maxLength={60} value={authForm.displayName} onChange={e=>setAuthForm({...authForm,displayName:e.target.value})} placeholder="Your name"/></label><label>Username<input required minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]+" value={authForm.username} onChange={e=>setAuthForm({...authForm,username:e.target.value})} placeholder="Choose a username"/></label><label>Email<input required type="email" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})} placeholder="you@example.com"/></label></> : <label>Email or username<input required value={authForm.identity} onChange={e=>setAuthForm({...authForm,identity:e.target.value})} placeholder="Email or username"/></label>}<label>Password<input required type="password" minLength={10} maxLength={128} value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})} placeholder="At least 10 characters"/></label>{authError&&<p className="auth-error">{authError}</p>}<button className="publish-button" disabled={authBusy}>{authBusy ? "Please wait…" : authMode==="login" ? "Sign in" : "Create account"}</button><p className="auth-switch">{authMode==="login" ? "New to Amanda?" : "Already have an account?"} <button type="button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}> {authMode==="login" ? "Create an account" : "Sign in"}</button></p><p className="auth-footnote">Use a unique password. Email verification will be added before public launch.</p></form>}</div></div>}
     {showComposer&&<div className="modal-backdrop" onClick={()=>setShowComposer(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a post</h2><button onClick={()=>setShowComposer(false)}><X size={20}/></button></div><div className="composer-user"><div className="avatar violet">Y</div><b>Your profile</b></div><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Share something with your people..."/><div className="composer-tools"><span>Add to your post</span><button><ImagePlus size={19}/> Photo</button><button><Video size={19}/> Video</button><button><Smile size={19}/> Feeling</button></div><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Publish post</button></div></div>}
-    {showMessages&&<div className="drawer-backdrop" onClick={()=>setShowMessages(false)}><section className="message-drawer" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Messages</h2><button onClick={()=>setShowMessages(false)}><X size={20}/></button></div><p className="drawer-sub">Your conversations will live here.</p>{["Amara Okafor","Daniel James","Zara Williams"].map((n,i)=><button className="conversation" key={n}><div className={"avatar "+["rose","blue","violet"][i]}>{n[0]}</div><div><b>{n}</b><small>{["Hey! How have you been?","That sounds great 🙌","Sent you a story"][i]}</small></div><span className="online-dot"/></button>)}<div className="message-hint">Messaging becomes live when your account and database are connected.</div></section></div>}
+    {showMessages&&<div className="drawer-backdrop" onClick={()=>{setShowMessages(false);setActiveConversation(null);}}><section className="message-drawer" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{activeConversation ? activeConversation.other_display_name||activeConversation.other_username : "Messages"}</h2><div className="message-head-actions">{activeConversation&&<button onClick={()=>setActiveConversation(null)}>Back</button>}<button onClick={()=>setShowMessages(false)}><X size={20}/></button></div></div>{!user?<div className="message-hint">Sign in to send private messages.</div>:activeConversation?<><div className="thread-list">{threadMessages.map((m:any)=><div key={m.id} className={"thread-message "+(m.sender_id===user.id?"mine":"")}>{m.content}<small>{m.display_name||m.username||"Member"}</small></div>)}</div><form className="message-compose" onSubmit={sendDirectMessage}><input value={messageDraft} onChange={e=>setMessageDraft(e.target.value)} placeholder="Write a message…" maxLength={4000}/><button disabled={!messageDraft.trim()}><Send size={17}/></button></form></>:<><form className="new-message-form" onSubmit={sendDirectMessage}><input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Username (e.g. @amara)" required/><input value={messageDraft} onChange={e=>setMessageDraft(e.target.value)} placeholder="Write your first message…" required maxLength={4000}/><button className="publish-button">Send message</button></form><div className="drawer-sub">Recent conversations</div>{messageThreads.map((thread:any)=><button className="conversation" key={thread.id} onClick={()=>openThread(thread)}><div className="avatar violet">{(thread.other_display_name||thread.other_username||"A").slice(0,1).toUpperCase()}</div><div><b>{thread.other_display_name||thread.other_username}</b><small>{thread.last_message||"Start a conversation"}</small></div></button>)}</>}{messageError&&<p className="auth-error">{messageError}</p>}</section></div>}
     <nav className="mobile-nav">{[{label:"Home",icon:Home},{label:"Explore",icon:Compass},{label:"Create",icon:Plus},{label:"Messages",icon:MessageCircle},{label:"Profile",icon:Users}].map(item=><button key={item.label} onClick={()=>item.label==="Create"?setShowComposer(true):item.label==="Messages"?setShowMessages(true):setActive(item.label)}><item.icon size={20}/><small>{item.label}</small></button>)}</nav>
   </main>;
 }
