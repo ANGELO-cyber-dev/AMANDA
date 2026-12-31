@@ -15,7 +15,8 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   try { body = await request.json(); } catch { return json({ error: "Please send valid post data." }, 400); }
   const content = String(body.content || "").trim();
   if (!content || content.length > 5000) return json({ error: "Posts must contain 1–5,000 characters." }, 400);
+  const mediaUrl = typeof body.mediaUrl === "string" && body.mediaUrl.startsWith("/api/media/") ? body.mediaUrl.slice(0,300) : null;
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO posts (id,user_id,content) VALUES (?,?,?)").bind(id, user.id, content).run();
-  return json({ post: { id, user_id: user.id, username: user.username, display_name: user.display_name, content, likes: 0, comments: 0 } }, 201);
+  await env.DB.prepare("INSERT INTO posts (id,user_id,content,media_url) VALUES (?,?,?,?)").bind(id, user.id, content, mediaUrl).run();
+  return json({ post: { id, user_id: user.id, username: user.username, display_name: user.display_name, content, media_url:mediaUrl, likes: 0, comments: 0 } }, 201);
 }
