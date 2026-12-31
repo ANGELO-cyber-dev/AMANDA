@@ -22,14 +22,24 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 Never expose a Supabase service-role key in browser code.
 
 ## Current implementation
-The initial interface provides a responsive feed, stories rail, local post composer, like interactions, people suggestions and a messaging drawer. Sample posts and story entries are demonstration content; they are not yet persisted or visible to other users.
+The app now includes Cloudflare Pages Functions for authentication, persistent posts, likes, comments, follows, text stories, and private messaging APIs. The Live studio has Cloudflare Stream API routes for RTMPS broadcasts and direct video uploads. Photo upload and delivery routes are prepared for an R2 bucket binding named `MEDIA`.
 
-## Roadmap
-1. Authentication and user profiles
-2. Persistent posts, likes, comments and follows
-3. Secure image/video uploads and 24-hour stories
-4. Realtime direct and group messaging
-5. Notifications, discovery, communities and moderation
+## Cloudflare media setup
+The following account-level steps are required before media features can run:
+1. Enable Cloudflare R2 in the Cloudflare Dashboard and create a bucket named `amanda-social-media`.
+2. Attach that bucket to the Pages project as the `MEDIA` binding for both production and preview.
+3. Enable Cloudflare Stream on the account.
+4. Add a Pages environment secret named `STREAM_API_TOKEN` with Stream edit permission. Do not put this token in GitHub or browser code.
+5. The `CF_ACCOUNT_ID` environment variable is configured by the deployment setup.
+
+Live broadcasting uses RTMPS ingest and automatic recording. Creators receive the private stream key once; they can use OBS or another RTMPS encoder. Video uploads use Stream direct-upload URLs. Photo uploads use the R2 `MEDIA` binding.
+
+## Remaining production work
+- Attach and test R2 and Cloudflare Stream on the account.
+- Add resumable large-file uploads and a reliable video processing state/webhook.
+- Add realtime delivery for chat, notifications, and presence.
+- Finish user profile pages, privacy controls, reporting, moderation, and account verification.
+- Complete security, abuse, load, accessibility and mobile testing before public launch.
 
 ## Cloudflare deployment
 
