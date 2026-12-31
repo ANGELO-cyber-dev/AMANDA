@@ -99,7 +99,7 @@ export default function HomePage() {
         ? { email:authForm.email, username:authForm.username, displayName:authForm.displayName, password:authForm.password }
         : { identity:authForm.identity, password:authForm.password };
       const response = await fetch(endpoint, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ error: "The account service returned an invalid response. Please try again shortly." }));
       if (!response.ok) throw new Error(data.error || "Unable to sign in right now.");
       setUser(data.user);
       setAuthOpen(false);
