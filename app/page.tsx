@@ -21,6 +21,8 @@ type FeedPost = { id: string | number; name: string; handle: string; time: strin
 export default function HomePage() {
   const [posts, setPosts] = useState<FeedPost[]>(initialPosts);
   const [draft, setDraft] = useState("");
+  const [postImage, setPostImage] = useState<File | null>(null);
+  const [publishBusy, setPublishBusy] = useState(false);
   const [liked, setLiked] = useState<(string | number)[]>([]);
   const [active, setActive] = useState("Home");
   const [showComposer, setShowComposer] = useState(false);
@@ -242,23 +244,34 @@ export default function HomePage() {
   }, [posts, liked, followed, hydrated]);
 
   async function publish() {
-    if (!draft.trim()) return;
+    if (!draft.trim() && !postImage) return;
+    setPublishBusy(true);
     if (user) {
       try {
-        const response = await fetch("/api/posts", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({content:draft.trim()}) });
+        let mediaUrl: string | null = null;
+        if (postImage) {
+          const form = new FormData(); form.append("file",postImage);
+          const uploaded = await fetch("/api/media/upload",{method:"POST",body:form});
+          const uploadData = await uploaded.json();
+          if (!uploaded.ok) throw new Error(uploadData.error || "Image upload failed.");
+          mediaUrl = uploadData.mediaUrl;
+        }
+        const response = await fetch("/api/posts", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({content:draft.trim()||"Shared a photo.",mediaUrl}) });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Your post could not be published.");
         const p = data.post;
-        setPosts(old => [{ id:p.id, name:p.display_name, handle:"@"+p.username, time:"Just now", avatar:(p.display_name || "Y").slice(0,1).toUpperCase(), color:"violet", text:p.content, image:"", likes:0, comments:0 }, ...old]);
+        setPosts(old => [{ id:p.id, name:p.display_name, handle:"@"+p.username, time:"Just now", avatar:(p.display_name || "Y").slice(0,1).toUpperCase(), color:"violet", text:p.content, image:p.media_url || "", likes:0, comments:0 }, ...old]);
       } catch (error) {
         setAuthError(error instanceof Error ? error.message : "Your post could not be published.");
         setAuthOpen(true);
+        setPublishBusy(false);
         return;
       }
     } else {
+      if(postImage){setAuthError("Sign in to upload and share photos.");setAuthOpen(true);setPublishBusy(false);return;}
       setPosts([{ id: Date.now(), name: "You", handle: "@you", time: "Just now · only on this device", avatar: "Y", color: "violet", text: draft.trim(), image: "", likes: 0, comments: 0 }, ...posts]);
     }
-    setDraft(""); setShowComposer(false);
+    setDraft(""); setPostImage(null); setShowComposer(false); setPublishBusy(false);
   }
 
   return <main className="app-shell">
@@ -294,7 +307,7 @@ export default function HomePage() {
     {commentPost&&<div className="modal-backdrop" onClick={()=>setCommentPost(null)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Comments</h2><button onClick={()=>setCommentPost(null)}><X size={20}/></button></div><div className="comment-list">{postComments.map((comment:any)=><div className="comment-item" key={comment.id}><b>{comment.display_name||comment.username}</b><p>{comment.content}</p></div>)}</div><form className="message-compose" onSubmit={submitComment}><input value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} placeholder="Write a comment…" maxLength={2000}/><button disabled={!commentDraft.trim()}><Send size={17}/></button></form></div></div>}
     {storyOpen&&<div className="modal-backdrop" onClick={()=>setStoryOpen(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Share a story</h2><button onClick={()=>setStoryOpen(false)}><X size={20}/></button></div><textarea value={storyDraft} onChange={e=>setStoryDraft(e.target.value)} maxLength={500} placeholder="Share a moment with your people…"/><p className="auth-footnote">Text stories expire automatically after 24 hours.</p><button className="publish-button" disabled={!storyDraft.trim()} onClick={publishStory}>Share story</button></div></div>}
     {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="composer-modal auth-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{user ? "Your account" : authMode==="login" ? "Welcome back" : "Join Amanda"}</h2><button onClick={()=>setAuthOpen(false)}><X size={20}/></button></div>{user ? <><p className="auth-welcome">Signed in as <b>@{user.username}</b></p><button className="publish-button" onClick={signOut}>Sign out</button></> : <form onSubmit={submitAuth} className="auth-form">{authMode==="register" ? <><label>Display name<input required minLength={2} maxLength={60} value={authForm.displayName} onChange={e=>setAuthForm({...authForm,displayName:e.target.value})} placeholder="Your name"/></label><label>Username<input required minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]+" value={authForm.username} onChange={e=>setAuthForm({...authForm,username:e.target.value})} placeholder="Choose a username"/></label><label>Email<input required type="email" value={authForm.email} onChange={e=>setAuthForm({...authForm,email:e.target.value})} placeholder="you@example.com"/></label></> : <label>Email or username<input required value={authForm.identity} onChange={e=>setAuthForm({...authForm,identity:e.target.value})} placeholder="Email or username"/></label>}<label>Password<input required type="password" minLength={10} maxLength={128} value={authForm.password} onChange={e=>setAuthForm({...authForm,password:e.target.value})} placeholder="At least 10 characters"/></label>{authError&&<p className="auth-error">{authError}</p>}<button className="publish-button" disabled={authBusy}>{authBusy ? "Please wait…" : authMode==="login" ? "Sign in" : "Create account"}</button><p className="auth-switch">{authMode==="login" ? "New to Amanda?" : "Already have an account?"} <button type="button" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("");}}> {authMode==="login" ? "Create an account" : "Sign in"}</button></p><p className="auth-footnote">Use a unique password. Email verification will be added before public launch.</p></form>}</div></div>}
-    {showComposer&&<div className="modal-backdrop" onClick={()=>setShowComposer(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a post</h2><button onClick={()=>setShowComposer(false)}><X size={20}/></button></div><div className="composer-user"><div className="avatar violet">Y</div><b>Your profile</b></div><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Share something with your people..."/><div className="composer-tools"><span>Add to your post</span><button><ImagePlus size={19}/> Photo</button><button><Video size={19}/> Video</button><button><Smile size={19}/> Feeling</button></div><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Publish post</button></div></div>}
+    {showComposer&&<div className="modal-backdrop" onClick={()=>setShowComposer(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a post</h2><button onClick={()=>setShowComposer(false)}><X size={20}/></button></div><div className="composer-user"><div className="avatar violet">Y</div><b>Your profile</b></div><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Share something with your people..."/><div className="composer-tools"><span>Add to your post</span><label className="composer-upload"><ImagePlus size={19}/> Photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>setPostImage(e.target.files?.[0]||null)}/></label><button type="button" onClick={()=>{setShowComposer(false);setActive("Live");}}><Video size={19}/> Video</button><button><Smile size={19}/> Feeling</button></div><p className="auth-footnote">{postImage ? "Selected: "+postImage.name : "Photos are uploaded securely to your Amanda media storage."}</p><button className="publish-button" disabled={publishBusy||(!draft.trim()&&!postImage)} onClick={publish}>{publishBusy?"Publishing…":"Publish post"}</button></div></div>}
     {showMessages&&<div className="drawer-backdrop" onClick={()=>{setShowMessages(false);setActiveConversation(null);}}><section className="message-drawer" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{activeConversation ? activeConversation.other_display_name||activeConversation.other_username : "Messages"}</h2><div className="message-head-actions">{activeConversation&&<button onClick={()=>setActiveConversation(null)}>Back</button>}<button onClick={()=>setShowMessages(false)}><X size={20}/></button></div></div>{!user?<div className="message-hint">Sign in to send private messages.</div>:activeConversation?<><div className="thread-list">{threadMessages.map((m:any)=><div key={m.id} className={"thread-message "+(m.sender_id===user.id?"mine":"")}>{m.content}<small>{m.display_name||m.username||"Member"}</small></div>)}</div><form className="message-compose" onSubmit={sendDirectMessage}><input value={messageDraft} onChange={e=>setMessageDraft(e.target.value)} placeholder="Write a message…" maxLength={4000}/><button disabled={!messageDraft.trim()}><Send size={17}/></button></form></>:<><form className="new-message-form" onSubmit={sendDirectMessage}><input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Username (e.g. @amara)" required/><input value={messageDraft} onChange={e=>setMessageDraft(e.target.value)} placeholder="Write your first message…" required maxLength={4000}/><button className="publish-button">Send message</button></form><div className="drawer-sub">Recent conversations</div>{messageThreads.map((thread:any)=><button className="conversation" key={thread.id} onClick={()=>openThread(thread)}><div className="avatar violet">{(thread.other_display_name||thread.other_username||"A").slice(0,1).toUpperCase()}</div><div><b>{thread.other_display_name||thread.other_username}</b><small>{thread.last_message||"Start a conversation"}</small></div></button>)}</>}{messageError&&<p className="auth-error">{messageError}</p>}</section></div>}
     <nav className="mobile-nav">{[{label:"Home",icon:Home},{label:"Explore",icon:Compass},{label:"Create",icon:Plus},{label:"Messages",icon:MessageCircle},{label:"Profile",icon:Users}].map(item=><button key={item.label} onClick={()=>item.label==="Create"?setShowComposer(true):item.label==="Messages"?setShowMessages(true):setActive(item.label)}><item.icon size={20}/><small>{item.label}</small></button>)}</nav>
   </main>;
