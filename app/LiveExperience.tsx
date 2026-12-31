@@ -20,7 +20,7 @@ export default function LiveExperience({ user, onRequireAuth }: { user:any; onRe
   const [title,setTitle]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [broadcasting,setBroadcasting]=useState(false);
+  const [broadcasting,setBroadcasting]=useState(false);\n  const [broadcastId,setBroadcastId]=useState<string|null>(null);
   const [comments,setComments]=useState<Comment[]>([]);
   const [comment,setComment]=useState("");
   const [watching,setWatching]=useState<LiveStream|null>(null);
@@ -80,11 +80,11 @@ export default function LiveExperience({ user, onRequireAuth }: { user:any; onRe
   }
 
   async function stopBroadcast() {
-    try { if(whipSession.current) await fetch(whipSession.current,{method:"DELETE"}); } catch {}
+    try { if(whipSession.current) await fetch(whipSession.current,{method:"DELETE"}); } catch {}\n    if(broadcastId) await fetch(`/api/live/${broadcastId}/status`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"ended"})}).catch(()=>{});
     publishPc.current?.close();publishPc.current=null;
     localMedia.current?.getTracks().forEach(t=>t.stop());localMedia.current=null;
     if(previewRef.current) previewRef.current.srcObject=null;
-    whipSession.current=null;setBroadcasting(false);setCameraOff(false);setMuted(false);await refresh();
+    whipSession.current=null;setBroadcastId(null);setBroadcasting(false);setCameraOff(false);setMuted(false);await refresh();
   }
 
   async function watch(stream:LiveStream) {
