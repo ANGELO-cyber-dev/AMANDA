@@ -13,10 +13,10 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   if (!ALLOWED_TYPES.has(file.type)) return json({ error: "Use a JPG, PNG, WebP or GIF image." }, 415);
   if (file.size > MAX_IMAGE_BYTES) return json({ error: "Images must be 10 MB or smaller." }, 413);
   const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
-  const key = `users/${user.id}/images/${crypto.randomUUID()}.${extension}`;
+  const key = `${user.id}_${crypto.randomUUID()}.${extension}`;
   await env.MEDIA.put(key, file.stream(), {
     httpMetadata: { contentType:file.type, cacheControl:"public, max-age=31536000, immutable" },
     customMetadata: { ownerId:user.id },
   });
-  return json({ mediaUrl:`/api/media/${encodeURIComponent(key)}` },201);
+  return json({ mediaUrl:`/api/media/${key}` },201);
 }
