@@ -1,4 +1,4 @@
-import { currentUser, json, type Env } from "../../../../_shared/auth";
+import { currentUser, json, type Env } from "../../../_shared/auth";
 
 export async function onRequestGet({ env, params }: { env: Env; params: { id: string } }) {
   const result = await env.DB.prepare(
