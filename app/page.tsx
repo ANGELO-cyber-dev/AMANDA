@@ -27,7 +27,7 @@ export default function HomePage() {
 
   function publish() {
     if (!draft.trim()) return;
-    setPosts([{ id: Date.now(), name: "You", handle: "@you", time: "Just now", avatar: "Y", color: "violet", text: draft.trim(), likes: 0, comments: 0 }, ...posts]);
+    setPosts([{ id: Date.now(), name: "You", handle: "@you", time: "Just now", avatar: "Y", color: "violet", text: draft.trim(), image: "", likes: 0, comments: 0 }, ...posts]);
     setDraft(""); setShowComposer(false);
   }
 
