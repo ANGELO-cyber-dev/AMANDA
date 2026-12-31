@@ -22,7 +22,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 Never expose a Supabase service-role key in browser code.
 
 ## Current implementation
-The app now includes Cloudflare Pages Functions for authentication, persistent posts, likes, comments, follows, text stories, and private messaging APIs. The Live studio has Cloudflare Stream API routes for RTMPS broadcasts and direct video uploads. Photo upload and delivery routes are prepared for an R2 bucket binding named `MEDIA`.
+The app now includes Cloudflare Pages Functions for authentication, persistent posts, likes, comments, follows, text stories, and private messaging APIs. The Live experience uses Cloudflare Stream WebRTC (WHIP/WHEP) for native browser camera and microphone broadcasting, in-app playback, persistent live comments and live status. Creators do not need OBS or another encoder. Photo upload and delivery routes are prepared for an R2 bucket binding named `MEDIA`.
 
 ## Cloudflare media setup
 The following account-level steps are required before media features can run:
@@ -32,11 +32,11 @@ The following account-level steps are required before media features can run:
 4. Add a Pages environment secret named `STREAM_API_TOKEN` with Stream edit permission. Do not put this token in GitHub or browser code.
 5. The `CF_ACCOUNT_ID` environment variable is configured by the deployment setup.
 
-Live broadcasting uses RTMPS ingest and automatic recording. Creators receive the private stream key once; they can use OBS or another RTMPS encoder. Video uploads use Stream direct-upload URLs. Photo uploads use the R2 `MEDIA` binding.
+Live broadcasting uses Cloudflare Stream WebRTC. Each broadcast uses a private WHIP publish URL and a WHEP playback URL. WebRTC live inputs currently do not support Cloudflare recording/replay or native live viewer counts; those will need a separate recording workflow and app-side audience metrics. Video uploads use Stream direct-upload URLs. Photo uploads use the R2 `MEDIA` binding.
 
 ## Remaining production work
 - Attach and test R2 and Cloudflare Stream on the account.
-- Add resumable large-file uploads and a reliable video processing state/webhook.
+- Add a separate replay/recording workflow for WebRTC broadcasts, resumable large-file uploads and a reliable video processing state/webhook.
 - Add realtime delivery for chat, notifications, and presence.
 - Finish user profile pages, privacy controls, reporting, moderation, and account verification.
 - Complete security, abuse, load, accessibility and mobile testing before public launch.
