@@ -1,4 +1,4 @@
-export type Env = { DB: any };
+export type Env = { DB: any; STREAM_API_TOKEN?: string; CF_ACCOUNT_ID?: string };
 
 const encoder = new TextEncoder();
 const ITERATIONS = 310000;
