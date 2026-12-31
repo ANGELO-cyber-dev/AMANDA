@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Bookmark, Compass, Home, ImagePlus, MessageCircle, MoreHorizontal, Play, Search, Send, Settings, Smile, Users, Video, X, Heart, Plus, Menu } from "lucide-react";
 
 const initialPosts = [
@@ -24,6 +24,31 @@ export default function HomePage() {
   const [showComposer, setShowComposer] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
   const [search, setSearch] = useState("");
+  const [followed, setFollowed] = useState<string[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedPosts = localStorage.getItem("amanda:posts");
+      const savedLikes = localStorage.getItem("amanda:likes");
+      const savedFollows = localStorage.getItem("amanda:follows");
+      if (savedPosts) setPosts(JSON.parse(savedPosts));
+      if (savedLikes) setLiked(JSON.parse(savedLikes));
+      if (savedFollows) setFollowed(JSON.parse(savedFollows));
+    } catch {
+      localStorage.removeItem("amanda:posts");
+      localStorage.removeItem("amanda:likes");
+      localStorage.removeItem("amanda:follows");
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem("amanda:posts", JSON.stringify(posts));
+    localStorage.setItem("amanda:likes", JSON.stringify(liked));
+    localStorage.setItem("amanda:follows", JSON.stringify(followed));
+  }, [posts, liked, followed, hydrated]);
 
   function publish() {
     if (!draft.trim()) return;
@@ -50,7 +75,7 @@ export default function HomePage() {
       </div>
     </section>
 
-    <aside className="rightbar"><div className="right-title"><h3>People to know</h3><button>See all</button></div>{[{name:"Zara Williams",handle:"@zaraw",avatar:"Z",color:"violet"},{name:"Tobi Adeyemi",handle:"@tobi.a",avatar:"T",color:"green"},{name:"Lena Fischer",handle:"@lenaf",avatar:"L",color:"rose"}].map(p=><div className="suggestion" key={p.name}><div className={"avatar "+p.color}>{p.avatar}</div><div className="suggestion-info"><b>{p.name}</b><small>{p.handle}</small></div><button className="follow">Follow</button></div>)}<div className="discover-card"><div className="discover-icon"><Users size={20}/></div><h3>Find your people.</h3><p>Discover communities built around the things you love.</p><button onClick={()=>setActive("Communities")}>Explore communities ↗</button></div><footer>About · Guidelines · Privacy · Terms<br/>© 2026 Amanda Social</footer></aside>
+    <aside className="rightbar"><div className="right-title"><h3>People to know</h3><button>See all</button></div>{[{name:"Zara Williams",handle:"@zaraw",avatar:"Z",color:"violet"},{name:"Tobi Adeyemi",handle:"@tobi.a",avatar:"T",color:"green"},{name:"Lena Fischer",handle:"@lenaf",avatar:"L",color:"rose"}].map(p=><div className="suggestion" key={p.name}><div className={"avatar "+p.color}>{p.avatar}</div><div className="suggestion-info"><b>{p.name}</b><small>{p.handle}</small></div><button className="follow" onClick={() => setFollowed(old => old.includes(p.name) ? old.filter(name => name !== p.name) : [...old, p.name])}>{followed.includes(p.name) ? "Following" : "Follow"}</button></div>)}<div className="discover-card"><div className="discover-icon"><Users size={20}/></div><h3>Find your people.</h3><p>Discover communities built around the things you love.</p><button onClick={()=>setActive("Communities")}>Explore communities ↗</button></div><footer>About · Guidelines · Privacy · Terms<br/>© 2026 Amanda Social</footer></aside>
 
     {showComposer&&<div className="modal-backdrop" onClick={()=>setShowComposer(false)}><div className="composer-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Create a post</h2><button onClick={()=>setShowComposer(false)}><X size={20}/></button></div><div className="composer-user"><div className="avatar violet">Y</div><b>Your profile</b></div><textarea autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Share something with your people..."/><div className="composer-tools"><span>Add to your post</span><button><ImagePlus size={19}/> Photo</button><button><Video size={19}/> Video</button><button><Smile size={19}/> Feeling</button></div><button className="publish-button" disabled={!draft.trim()} onClick={publish}>Publish post</button></div></div>}
     {showMessages&&<div className="drawer-backdrop" onClick={()=>setShowMessages(false)}><section className="message-drawer" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>Messages</h2><button onClick={()=>setShowMessages(false)}><X size={20}/></button></div><p className="drawer-sub">Your conversations will live here.</p>{["Amara Okafor","Daniel James","Zara Williams"].map((n,i)=><button className="conversation" key={n}><div className={"avatar "+["rose","blue","violet"][i]}>{n[0]}</div><div><b>{n}</b><small>{["Hey! How have you been?","That sounds great 🙌","Sent you a story"][i]}</small></div><span className="online-dot"/></button>)}<div className="message-hint">Messaging becomes live when your account and database are connected.</div></section></div>}
